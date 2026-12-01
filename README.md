@@ -74,7 +74,7 @@ Set `ALLO_FIXTURE_TOKEN` to `demo-token` in the calling shell. The fixture also 
 echo '{"sku":"A42"}' | allo call summary.total-stock
 ```
 
-The operation returns a total quantity of 18. You can also put the JSON input in a file and pass `--input-file <path>`. Every command returns one JSON document with `ok` and either `result` or `error`. Errors exit nonzero. Plugin diagnostics go to stderr.
+The operation returns a total quantity of 18. You can also pass inline JSON with `--input '<json>'` or put it in a file and pass `--input-file <path>`. Every command returns one JSON document with `ok` and either `result` or `error`. Errors exit nonzero. Plugin diagnostics go to stderr.
 
 ## Add a lookup
 
@@ -84,7 +84,19 @@ Ask a coding agent to add a stock-by-warehouse lookup to the starter project. It
 2. Register the operation with its qualified name, JSON Schema input and result, and required connection. Add the entry point path to the profile’s `plugins` array.
 3. Run `allo discover` and `allo describe operation <name>` to check the registration. Then call the operation with SKU `A42` and warehouse `Bilbao`.
 
-Allo looks for the nearest `allo.json` in the working directory or its ancestors. Use `--profile <path>` to select a specific profile. Plugin paths are relative to that file. Use a path string or an object with `path` and `config`. Allo resolves declared service dependencies even when a consumer is listed first.
+Allo looks for the nearest `allo.json` in the working directory or its ancestors. Use `--profile <path>` to select a different file.
+
+To reuse the same profile from any directory, register a name once:
+
+```powershell
+allo profile set hmy-git C:/path/to/allo-plugins/hmy-git.local.json
+allo profile list
+allo discover --profile hmy-git
+```
+
+The registry stores file paths in `~/.allo/profiles.json`; `ALLO_PROFILES` selects a different registry file. `allo profile remove <name>` removes the name only. If a local file shares a registered name, use `--profile ./<name>` to select the file.
+
+Plugin paths are relative to the selected profile file. Use a path string or an object with `path` and `config`. Allo resolves declared service dependencies even when a consumer is listed first.
 
 ## Save and restore
 

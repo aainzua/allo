@@ -3,17 +3,18 @@
 import { readFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
 import manifest from '../package.json' with { type: 'json' }
-import { AlloError, connectionResolver, loadConnections, loadProfile, parseJson } from './profile.js'
+import { AlloError, connectionResolver, loadConnections, loadProfile, parseJson, profileCommand } from './profile.js'
 
 const usage = [
   'allo discover',
   'allo describe <operation|service> <name>',
-  'allo call <operation> [--input-file <path>]',
+  'allo call <operation> [--input <json> | --input-file <path>]',
   'allo snapshot export <file>',
   'allo snapshot restore <file> [--to <directory>]',
   'allo login <connection> --email <email> [--token-file <path>]',
   'allo status <connection>',
   'allo logout <connection>',
+  'allo profile list | set <name> <path> | remove <name>',
   'allo catalog list | add <name> <source> [--credential-env <variable>] | remove <name>',
   'allo plugin list | search [query] | add <plugin> [--release <version>] | update <plugin> | remove <plugin>',
 ]
@@ -27,6 +28,7 @@ function argumentsFor(argv) {
         profile: { type: 'string' },
         connections: { type: 'string' },
         'map-connection': { type: 'string', multiple: true },
+        input: { type: 'string' },
         'input-file': { type: 'string' },
         to: { type: 'string' },
         email: { type: 'string' },
@@ -49,7 +51,8 @@ async function readStdin() {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-async function readInput(file) {
+async function readInput(file, inline) {
+  if (inline !== undefined) return parseJson(inline, '--input')
   if (file !== undefined) return parseJson(await readFile(file, 'utf8'), file)
   const source = await readStdin()
   return source.trim() ? parseJson(source, 'stdin') : {}
@@ -60,7 +63,7 @@ async function run(argv) {
   const [command, kind, name, source] = positionals
   if (values.version) return { version: manifest.version }
   if (values.help || !command) {
-    return { usage, options: ['--profile <path>', '--connections <path>', '--map-connection <profile-name>=<local-name>'] }
+    return { usage, options: ['--profile <path|name>', '--connections <path>', '--map-connection <profile-name>=<local-name>'] }
   }
 
   const discover = command === 'discover' && positionals.length === 1
@@ -69,15 +72,18 @@ async function run(argv) {
   const account = ['login', 'status', 'logout'].includes(command) && positionals.length === 2
   const login = account && command === 'login'
   const snapshot = command === 'snapshot' && ['export', 'restore'].includes(kind) && positionals.length === 3
+  const profileCmd = command === 'profile' && positionals.length === ({ list: 2, set: 4, remove: 3 })[kind]
   const catalog = command === 'catalog' && positionals.length === ({ list: 2, add: 4, remove: 3 })[kind]
   const plugin = command === 'plugin' && (kind === 'search'
     ? positionals.length <= 3
     : positionals.length === ({ list: 2, add: 3, update: 3, remove: 3 })[kind])
-  if ((!discover && !describe && !call && !snapshot && !account && !catalog && !plugin) ||
+  if ((!discover && !describe && !call && !snapshot && !account && !profileCmd && !catalog && !plugin) ||
       (values['credential-env'] !== undefined && !(catalog && kind === 'add')) ||
       (values.release !== undefined && !(plugin && kind === 'add')) ||
       ((catalog || plugin) && (values.connections !== undefined || values['map-connection'])) ||
-      (values['input-file'] !== undefined && !call) ||
+      (profileCmd && (values.profile !== undefined || values.connections !== undefined || values['map-connection'])) ||
+      ((values.input !== undefined || values['input-file'] !== undefined) && !call) ||
+      (values.input !== undefined && values['input-file'] !== undefined) ||
       ((values.email !== undefined || values['token-file'] !== undefined) && !login) ||
       (login && !values.email?.trim()) ||
       (values.to !== undefined && !(snapshot && kind === 'restore')) ||
@@ -85,6 +91,9 @@ async function run(argv) {
     throw new AlloError('invalid_arguments', 'Invalid command or options', { usage })
   }
 
+  if (profileCmd) {
+    return profileCommand(kind, name, source)
+  }
   if (snapshot) {
     const { exportSnapshot, restoreSnapshot } = await import('./snapshot.js')
     if (kind === 'export') return exportSnapshot(await loadProfile(values.profile), name)
@@ -108,7 +117,7 @@ async function run(argv) {
   }
   const profile = await loadProfile(values.profile)
   const local = await loadConnections(values.connections)
-  const input = call ? await readInput(values['input-file']) : undefined
+  const input = call ? await readInput(values['input-file'], values.input) : undefined
   const { boot } = await import('./runtime.js')
   const runtime = await boot(profile, connectionResolver(profile, local, mappings))
   try {

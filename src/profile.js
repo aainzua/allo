@@ -1,4 +1,4 @@
-import { readFile, realpath } from 'node:fs/promises'
+import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -146,11 +146,80 @@ export function validateProfile(data, path) {
   return { path, root, data, plugins, connections }
 }
 
+export function profilesFile() {
+  return process.env.ALLO_PROFILES?.trim() || join(homedir(), '.allo', 'profiles.json')
+}
+
+export async function loadProfiles(file = profilesFile()) {
+  try {
+    const data = await readJson(file)
+    if (!isRecord(data)) throw new AlloError('invalid_profiles', `Invalid profile registry in ${file}`)
+    const entries = {}
+    for (const [name, target] of Object.entries(data)) {
+      if (!catalogName.test(name) || typeof target !== 'string' || !target.trim()) {
+        throw new AlloError('invalid_profiles', `Invalid registered profile ${name} in ${file}`)
+      }
+      entries[name] = target
+    }
+    return entries
+  } catch (error) {
+    if (error.code === 'ENOENT') return {}
+    throw error
+  }
+}
+
+async function saveProfiles(profiles, file = profilesFile()) {
+  const ordered = Object.fromEntries(Object.entries(profiles).sort(([a], [b]) => a.localeCompare(b)))
+  await mkdir(dirname(file), { recursive: true })
+  await writeFile(file, JSON.stringify(ordered, null, 2) + '\n', 'utf8')
+}
+
+export async function profileCommand(kind, name, target) {
+  const file = profilesFile()
+  const profiles = await loadProfiles(file)
+  if (kind === 'list') {
+    const entries = await Promise.all(Object.entries(profiles)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(async ([profileName, path]) => ({
+        name: profileName,
+        path,
+        exists: await access(path).then(() => true, () => false),
+      })))
+    return { file, profiles: entries }
+  }
+  if (!catalogName.test(name)) {
+    throw new AlloError('invalid_profile_name', 'Profile names must use lowercase letters, digits, and hyphens', { name })
+  }
+  if (kind === 'set') {
+    const path = await realpath(resolve(target)).catch(error => {
+      if (error.code === 'ENOENT') throw new AlloError('profile_not_found', 'The selected profile does not exist', { path: resolve(target) })
+      throw error
+    })
+    validateProfile(await readJson(path), path)
+    profiles[name] = path
+    await saveProfiles(profiles, file)
+    return { name, path }
+  }
+  const removed = Object.hasOwn(profiles, name)
+  if (removed) {
+    delete profiles[name]
+    await saveProfiles(profiles, file)
+  }
+  return { name, removed }
+}
+
 export async function loadProfile(explicit) {
   if (explicit) {
-    const path = await realpath(resolve(explicit)).catch(error => {
-      if (error.code === 'ENOENT') throw new AlloError('profile_not_found', 'The selected profile does not exist', { path: resolve(explicit) })
-      throw error
+    const profiles = catalogName.test(explicit) ? await loadProfiles() : {}
+    const registered = Object.hasOwn(profiles, explicit)
+    const selected = resolve(registered ? profiles[explicit] : explicit)
+    const path = await realpath(selected).catch(error => {
+      if (error.code !== 'ENOENT') throw error
+      if (registered) throw new AlloError('profile_not_found', 'The registered profile file does not exist', { profile: explicit, path: selected })
+      throw new AlloError('profile_not_found', 'The selected profile does not exist', {
+        path: selected,
+        ...(catalogName.test(explicit) ? { profile: explicit, registered: Object.keys(profiles).sort() } : {}),
+      })
     })
     return validateProfile(await readJson(path), path)
   }
