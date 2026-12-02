@@ -87,6 +87,11 @@ export default {
   ], env)
   assert.equal(both.error.code, 'invalid_arguments')
 
+  // Missing allo.json reports registered profile names.
+  const noDefault = await run(otherDir, ['discover'], env)
+  assert.equal(noDefault.error.code, 'profile_not_found')
+  assert.deepEqual(noDefault.error.details.registered, ['demo-profile'])
+
   // Unknown alias reports registered profile names.
   const missing = await run(otherDir, ['discover', '--profile', 'unknown-alias'], env)
   assert.equal(missing.error.code, 'profile_not_found')

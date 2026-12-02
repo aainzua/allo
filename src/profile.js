@@ -232,7 +232,14 @@ export async function loadProfile(explicit) {
       if (error.code !== 'ENOENT') throw error
     }
     const parent = dirname(directory)
-    if (parent === directory) throw new AlloError('profile_not_found', 'No allo.json found above the working directory')
+    if (parent === directory) {
+      const registered = await loadProfiles().then(profiles => Object.keys(profiles).sort(), () => [])
+      throw new AlloError(
+        'profile_not_found',
+        'No allo.json found above the working directory',
+        registered.length ? { registered } : undefined,
+      )
+    }
     directory = parent
   }
 }
