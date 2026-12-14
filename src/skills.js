@@ -5,14 +5,33 @@ import { AlloError } from './profile.js'
 
 // Harnesses that read skills from a user directory. `.agents/skills` is the shared
 // location; the others link to the same source so each harness sees the skill.
+// Roots with `when` are linked only if that harness's config directory exists,
+// so setup does not create folders for harnesses the person does not use.
+// Re-run `allo setup` after installing another harness.
 export const skillRoots = [
-  '.agents/skills',
-  '.claude/skills',
-  '.codex/skills',
-  '.copilot/skills',
-  '.gemini/config/skills',
-  '.gemini/antigravity-cli/skills',
+  { root: '.agents/skills', harness: 'shared (.agents)' },
+  { root: '.claude/skills', harness: 'Claude Code' },
+  { root: '.codex/skills', harness: 'Codex' },
+  { root: '.copilot/skills', harness: 'GitHub Copilot' },
+  { root: '.gemini/skills', harness: 'Gemini CLI', when: '.gemini' },
+  { root: '.gemini/config/skills', harness: 'Antigravity', when: '.gemini' },
+  { root: '.gemini/antigravity-cli/skills', harness: 'Antigravity CLI', when: '.gemini' },
+  { root: '.cursor/skills', harness: 'Cursor', when: '.cursor' },
+  { root: '.config/opencode/skills', harness: 'OpenCode', when: '.config/opencode' },
+  { root: '.factory/skills', harness: 'Factory Droid', when: '.factory' },
+  { root: '.pi/agent/skills', harness: 'Pi', when: '.pi' },
+  { root: '.kiro/skills', harness: 'Kiro', when: '.kiro' },
+  { root: '.codeium/windsurf/skills', harness: 'Windsurf', when: '.codeium/windsurf' },
+  { root: '.qwen/skills', harness: 'Qwen Code', when: '.qwen' },
 ]
+
+async function activeRoots(home) {
+  const active = []
+  for (const entry of skillRoots) {
+    if (!entry.when || await orMissing(lstat, join(home, entry.when))) active.push(entry)
+  }
+  return active
+}
 
 const linkType = process.platform === 'win32' ? 'junction' : 'dir'
 
@@ -78,21 +97,22 @@ async function syncAntigravityManifest(home, sourceDir) {
  */
 export async function installSkills(dir, { replace = false, home = homedir() } = {}) {
   const skills = await findSkills(dir)
+  const roots = await activeRoots(home)
   let backupRoot
   const results = []
   for (const skill of skills) {
     const links = []
-    for (const root of skillRoots) {
+    for (const { root, harness } of roots) {
       const path = join(home, root, skill.name)
       if (await sameTarget(path, skill.source)) {
-        links.push({ path, status: 'unchanged' })
+        links.push({ harness, path, status: 'unchanged' })
         continue
       }
       const current = await orMissing(lstat, path)
       let backup
       if (current) {
         if (!replace) {
-          links.push({ path, status: 'conflict', current: await orMissing(realpath, path) ?? path })
+          links.push({ harness, path, status: 'conflict', current: await orMissing(realpath, path) ?? path })
           continue
         }
         if (!backupRoot) {
@@ -111,11 +131,16 @@ export async function installSkills(dir, { replace = false, home = homedir() } =
         if (backup) await rename(backup, path)
         throw error
       }
-      links.push(backup ? { path, status: 'replaced', backup } : { path, status: 'installed' })
+      links.push(backup ? { harness, path, status: 'replaced', backup } : { harness, path, status: 'installed' })
     }
     results.push({ ...skill, links })
   }
-  await syncAntigravityManifest(home, dir)
+  if (roots.some(entry => entry.root.startsWith('.gemini/'))) await syncAntigravityManifest(home, dir)
   const conflicts = results.flatMap(skill => skill.links.filter(link => link.status === 'conflict'))
-  return { skills: results, conflicts: conflicts.length, ...(backupRoot ? { backups: backupRoot } : {}) }
+  return {
+    harnesses: roots.map(entry => entry.harness),
+    skills: results,
+    conflicts: conflicts.length,
+    ...(backupRoot ? { backups: backupRoot } : {}),
+  }
 }

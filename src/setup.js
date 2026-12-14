@@ -53,6 +53,7 @@ export async function setup({ replace = false } = {}) {
     root,
     node,
     cli,
+    harnesses: skills.harnesses,
     skills: skills.skills.map(({ name, source, links }) => ({ name, source, links })),
     ...(skills.backups ? { backups: skills.backups } : {}),
     profiles: { file, names: profiles.map(profile => profile.name) },

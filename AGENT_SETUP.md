@@ -29,17 +29,17 @@ npm link
 allo setup
 ```
 
-`npm link` puts `allo` on PATH and links it to the checkout, so later `git pull` updates the command. `allo setup` checks Node.js and PATH, links the `allo` agent skill into the skill directories of Claude Code, Codex, GitHub Copilot, Gemini/Antigravity, and the shared `~/.agents/skills`, and lists any registered profiles.
+`npm link` puts `allo` on PATH and links it to the checkout, so later `git pull` updates the command. `allo setup` checks Node.js and PATH and lists any registered profiles. It also installs the `allo` agent skill globally for every harness on the machine. It always links the shared `~/.agents/skills`, Claude Code, Codex, and GitHub Copilot. It also links Gemini CLI/Antigravity, Cursor, OpenCode, Factory Droid, Pi, Kiro, Windsurf, and Qwen Code when their config directory exists. `harnesses` in the result lists where it linked. If the person uses a harness that is missing from that list, start it once so it creates its config directory, then run `allo setup` again.
 
 Read the `allo setup` result:
 
-- `ready: true` means the core installation is complete.
+- `ready: true` means the core installation is complete. The global skill installation is required: do not continue while a skill link has status `conflict` unless the person declined to replace it.
 - Otherwise, follow each line in `next`. If `cli.current` is `false`, another Allo installation comes first on PATH. Tell the person which `cli.path` is involved before you change it.
 - A skill link with status `conflict` means that directory already contains something else (`current` shows what it is). Show this to the person. With their consent, run `allo setup --replace`. That command moves the old entries to the `backups` directory it reports.
 
 Check the result with `allo --version`.
 
-## 3. Optional: HMY plugins
+## 3. HMY plugins, including SHOFIA SQL
 
 HMY plugins live in the private repository `hmygroup/allo-plugins`. Check whether the person can read it. Use whichever of these is available:
 
@@ -50,7 +50,7 @@ git ls-remote git@github.com:hmygroup/allo-plugins.git HEAD
 
 If both fail with "not found", "permission denied", or an authentication error, skip this section. Tell the person that HMY plugins need access to `hmygroup/allo-plugins` on GitHub. If `gh` is installed but not signed in, they can run `gh auth login` and then ask you to retry.
 
-If they have access, clone it next to the Allo checkout. Use SSH if `git ls-remote` worked. Otherwise use the GitHub CLI credential helper:
+If they have access, the HMY setup is part of this installation. Clone it next to the Allo checkout. Use SSH if `git ls-remote` worked. Otherwise use the GitHub CLI credential helper:
 
 ```sh
 git clone git@github.com:hmygroup/allo-plugins.git
@@ -64,30 +64,31 @@ From that checkout, install the dependencies without running lifecycle scripts:
 npm ci --ignore-scripts
 ```
 
-Ask which capabilities the person needs. Install `hmy-jira` and `hmy-git` unless they decline. Install the others only when asked, because they need extra drivers or database credentials.
+By default the bootstrap sets up Jira, deployments, and every SHOFIA SQL environment with its real database connection. The connection details (server, instance, database, SQL user) come in the repository templates; only passwords stay out of it.
 
-| Profile | Gives | Needs |
-| --- | --- | --- |
-| `hmy-jira` | HMY Jira operations (`allo-jira` skill) | Jira login |
-| `hmy-git` | `development` → `staging` deployments (`allo-git` skill) | Jira login for ticket updates |
-| `hmy-bi` | SSRS report generation (`allo-bi` skill) | Access to SG032 |
-| `shofiaweb-test`, `shofiaweb-pre` | SHOFIA Web SQL lookups (`allo-shofia` skill) | SQL password environment variable |
-| `shofiadesktopspain-test`, `shofiadesktopspain-pro` | SHOFIA Desktop SQL lookups | Windows x64, ODBC Driver 18, authorized Windows account |
+| Profile | Gives | Database | Needs |
+| --- | --- | --- | --- |
+| `hmy-jira` | HMY Jira operations (`allo-jira` skill) | | Jira login |
+| `hmy-git` | `development` → `staging` deployments (`allo-git` skill) | | Jira login for ticket updates |
+| `shofiadesktopspain-test`, `-inv`, `-pre`, `-pro` | SHOFIA Desktop Spain (`allo-shofia` skill) | `SG001_TEST`, `SG001_INV`, `FUSION`, `SG001` | ODBC Driver 18, Windows account with access |
+| `shofiadesktopfrance-pre`, `-pro` | SHOFIA Desktop France | `SG081` | ODBC Driver 18, Windows account with access |
+| `shofiaweb-test`, `-pre`, `-precan` | SHOFIA Web (Azure SQL) | `ShofiaCanary`, `ShofiaEurope`, `ShofiaCanary` | `SHOFIAWEB_PASSWORD` for the `HMY_WEB` login |
+| `hmy-bi` | SSRS report generation (`allo-bi` skill) | SG032 | Only on request |
 
-Run the bootstrap with the chosen profiles. Without names, it sets up `hmy-jira` and `hmy-git`:
+Run the bootstrap. Without arguments it uses the `default` group (`hmy-jira`, `hmy-git`, and every SHOFIA profile). If the person asks for fewer or more, pass profile names or the groups `shofia` or `all`:
 
 ```sh
-npm run bootstrap -- hmy-jira hmy-git
+npm run bootstrap
 ```
 
-It creates the `*.local.json` profiles in the checkout, installs their catalog plugins, registers the profile names, links the HMY skills (`allo-jira`, `allo-git`, `allo-bi`, `allo-shofia`), and checks credentials. It prints one JSON document:
+It creates the `*.local.json` profiles in the checkout, installs their catalog plugins, registers the profile names, links the HMY skills (`allo-jira`, `allo-git`, `allo-bi`, `allo-shofia`) globally like `allo setup`, checks the Jira login, and runs `SELECT DB_NAME()` against every SQL connection. It prints one JSON document:
 
 - `error.code: allo_outdated` means the Allo CLI is too old. Update it as described at the end of this file, then retry.
 - `skills[].conflicts` lists skill directories that already hold something else. Handle them as in step 2. With consent, rerun with `--replace` appended.
-- `credentials[]` lists each connection with `ready`. Where `ready` is false, `missing` says what is missing (`server`, `password`, or a Jira login).
-- `next` lists the remaining steps. Edit placeholder servers in the `*.local.json` files yourself after asking the person for the real values. Leave secrets to the person, as below.
+- `credentials[]` lists each connection with `ready`. Where `ready` is false, `missing` says why: `login` (Jira), `password`, `driver` (ODBC Driver 18), `network` (VPN or corporate network), `access` (the account has no permission on that database), or `error`.
+- `next` lists the remaining steps in order, saying who acts. Leave secrets to the person, as below.
 
-Run the bootstrap again after each fix until `ready` is `true`.
+Run the bootstrap again after each fix until `ready` is `true`. Stop when the only connections left need something the person cannot provide now, such as database access for an environment they do not use. Report those instead of retrying.
 
 ### Credentials
 
@@ -101,8 +102,14 @@ The person runs these commands themselves. Do not run them with a secret you wou
   ```
 
   Profiles using the same `jira-hmy` connection share this login.
-- **SHOFIA Web**: set `SHOFIAWEB_TEST_SQL_PASSWORD` or `SHOFIAWEB_PRE_SQL_PASSWORD` in the environment that launches the agent. Check the host, database, and SQL user in the matching `*.local.json` under the provider's `config.connections`. You can edit that file because it contains no secrets.
-- **SHOFIA Desktop**: no password. The Windows account must be authorized on the SQL server.
+- **SHOFIA Web**: the three environments share the `HMY_WEB` SQL login. The person gets its password from their team and saves it for their Windows user with a masked prompt:
+
+  ```powershell
+  [Environment]::SetEnvironmentVariable('SHOFIAWEB_PASSWORD', [Net.NetworkCredential]::new('', (Read-Host 'SHOFIAWEB_PASSWORD' -AsSecureString)).Password, 'User')
+  ```
+
+  The bootstrap reads the saved value right away. Harnesses see it after a restart.
+- **SHOFIA Desktop**: no password. The person needs Microsoft ODBC Driver 18 for SQL Server (x64) from https://learn.microsoft.com/sql/connect/odbc/download-odbc-driver-for-sql-server, the corporate network or VPN, and a Windows account with read access to each database.
 
 ## 4. Verify
 
@@ -119,8 +126,8 @@ Run `allo discover` once for each profile you set up. It checks plugin compositi
 Summarize for the person:
 
 - The Allo version and the checkout paths.
-- The installed skills and any conflicts left unresolved.
-- The registered profiles and which still need credentials.
+- The harnesses where the skills were installed globally, and any conflicts left unresolved.
+- The registered profiles, which SQL connections answered, and which still need credentials, drivers, network, or access.
 - They must restart their agent harness (or open a new session) to load newly linked skills.
 
-To update later: run `git pull`, `npm ci`, and `npm link` in the Allo checkout, then `allo setup`. In `allo-plugins`, run `git pull`, `npm ci --ignore-scripts`, and `npm run bootstrap -- <profiles>`.
+To update later: run `git pull`, `npm ci`, and `npm link` in the Allo checkout, then `allo setup`. In `allo-plugins`, run `git pull`, `npm ci --ignore-scripts`, and `npm run bootstrap`.

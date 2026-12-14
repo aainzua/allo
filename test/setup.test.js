@@ -28,6 +28,8 @@ test('setup links the bundled skill idempotently and backs up conflicts on --rep
   await mkdir(bin)
   const env = { ...process.env, HOME: home, USERPROFILE: home, ALLO_PROFILES: join(home, 'profiles.json'), PATH: bin }
 
+  // Cursor is installed; Gemini and the others are not.
+  await mkdir(join(home, '.cursor'))
   // A stale copy already sits in one harness directory.
   await mkdir(join(home, '.claude', 'skills', 'allo'), { recursive: true })
   await writeFile(join(home, '.claude', 'skills', 'allo', 'SKILL.md'), 'stale')
@@ -43,13 +45,23 @@ test('setup links the bundled skill idempotently and backs up conflicts on --rep
   assert.match(await readFile(join(home, '.agents', 'skills', 'allo', 'SKILL.md'), 'utf8'), /name: allo/)
 
   const replaced = await run(['setup', '--replace'], env)
-  assert.deepEqual(statuses(replaced.result).sort(), ['replaced', 'unchanged', 'unchanged', 'unchanged', 'unchanged', 'unchanged'])
+  assert.deepEqual(replaced.result.harnesses, ['shared (.agents)', 'Claude Code', 'Codex', 'GitHub Copilot', 'Cursor'])
+  assert.deepEqual(statuses(replaced.result).sort(), ['replaced', 'unchanged', 'unchanged', 'unchanged', 'unchanged'])
+  assert.match(await readFile(join(home, '.cursor', 'skills', 'allo', 'SKILL.md'), 'utf8'), /name: allo/)
+  await assert.rejects(readFile(join(home, '.gemini', 'skills', 'allo', 'SKILL.md')), { code: 'ENOENT' })
   assert.match(await readFile(join(home, '.claude', 'skills', 'allo', 'SKILL.md'), 'utf8'), /name: allo/)
   const [backup] = await readdir(join(home, '.agents', 'skill-backups'))
   assert.equal(await readFile(join(home, '.agents', 'skill-backups', backup, '.claude', 'skills', 'allo', 'SKILL.md'), 'utf8'), 'stale')
 
   const again = await run(['setup'], env)
   assert.ok(statuses(again.result).every(status => status === 'unchanged'))
+
+  // Installing Gemini later and re-running setup links it there too.
+  await mkdir(join(home, '.gemini'))
+  const gemini = await run(['setup'], env)
+  assert.deepEqual(gemini.result.harnesses.slice(-4), ['Gemini CLI', 'Antigravity', 'Antigravity CLI', 'Cursor'])
+  assert.match(await readFile(join(home, '.gemini', 'config', 'skills', 'allo', 'SKILL.md'), 'utf8'), /name: allo/)
+  await run(['setup'], env)
   const manifest = JSON.parse(await readFile(join(home, '.gemini', 'config', 'skills.json'), 'utf8'))
   assert.equal(manifest.entries.filter(entry => entry.path === '~/.agents/skills').length, 1)
 })
