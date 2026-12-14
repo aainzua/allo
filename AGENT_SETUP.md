@@ -74,14 +74,20 @@ Ask which capabilities the person needs. Install `hmy-jira` and `hmy-git` unless
 | `shofiaweb-test`, `shofiaweb-pre` | SHOFIA Web SQL lookups (`allo-shofia` skill) | SQL password environment variable |
 | `shofiadesktopspain-test`, `shofiadesktopspain-pro` | SHOFIA Desktop SQL lookups | Windows x64, ODBC Driver 18, authorized Windows account |
 
-Create and register the chosen profiles, then link the HMY skills:
+Run the bootstrap with the chosen profiles. Without names, it sets up `hmy-jira` and `hmy-git`:
 
 ```sh
-npm run setup -- hmy-jira hmy-git
-allo skills install .agents/skills
+npm run bootstrap -- hmy-jira hmy-git
 ```
 
-Handle `conflict` results from `allo skills install` as in step 2. Use `--replace` only with consent.
+It creates the `*.local.json` profiles in the checkout, installs their catalog plugins, registers the profile names, links the HMY skills (`allo-jira`, `allo-git`, `allo-bi`, `allo-shofia`), and checks credentials. It prints one JSON document:
+
+- `error.code: allo_outdated` means the Allo CLI is too old. Update it as described at the end of this file, then retry.
+- `skills[].conflicts` lists skill directories that already hold something else. Handle them as in step 2. With consent, rerun with `--replace` appended.
+- `credentials[]` lists each connection with `ready`. Where `ready` is false, `missing` says what is missing (`server`, `password`, or a Jira login).
+- `next` lists the remaining steps. Edit placeholder servers in the `*.local.json` files yourself after asking the person for the real values. Leave secrets to the person, as below.
+
+Run the bootstrap again after each fix until `ready` is `true`.
 
 ### Credentials
 
@@ -101,12 +107,12 @@ The person runs these commands themselves. Do not run them with a secret you wou
 ## 4. Verify
 
 ```sh
+allo setup
 allo profile list
-allo status jira-hmy --profile hmy-jira
-allo discover --profile hmy-git
+allo discover --profile <profile>
 ```
 
-`allo discover` checks plugin composition without contacting external systems. If any plugin fails to load, report its error.
+Run `allo discover` once for each profile you set up. It checks plugin composition without contacting external systems. If any plugin fails to load, report its error. If you set up HMY profiles, run `npm run bootstrap -- <profiles>` once more in `allo-plugins` and confirm that each connection is `ready`.
 
 ## 5. Report back
 
@@ -117,4 +123,4 @@ Summarize for the person:
 - The registered profiles and which still need credentials.
 - They must restart their agent harness (or open a new session) to load newly linked skills.
 
-To update later: run `git pull` in each checkout, `npm ci` (`npm ci --ignore-scripts` for `allo-plugins`), and `allo setup` again.
+To update later: run `git pull`, `npm ci`, and `npm link` in the Allo checkout, then `allo setup`. In `allo-plugins`, run `git pull`, `npm ci --ignore-scripts`, and `npm run bootstrap -- <profiles>`.

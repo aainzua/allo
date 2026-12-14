@@ -1,6 +1,6 @@
 {
   "name": "allo",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "bin": { "allo": "./src/cli.js" },
   "files": ["src", ".agents/skills", "AGENT_SETUP.md", "examples/erp", "examples/jira/allo.example.json", "examples/catalog/catalog.json", "examples/catalog/jira-summary.ts", "GLOSSARY.md", "docs/adr"],
