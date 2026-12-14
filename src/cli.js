@@ -6,6 +6,8 @@ import manifest from '../package.json' with { type: 'json' }
 import { AlloError, connectionResolver, loadConnections, loadProfile, parseJson, profileCommand } from './profile.js'
 
 const usage = [
+  'allo setup [--replace]',
+  'allo skills install <directory> [--replace]',
   'allo discover',
   'allo describe <operation|service> <name>',
   'allo call <operation> [--input <json> | --input-file <path>]',
@@ -35,6 +37,7 @@ function argumentsFor(argv) {
         'token-file': { type: 'string' },
         'credential-env': { type: 'string' },
         release: { type: 'string' },
+        replace: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
       },
@@ -66,6 +69,8 @@ async function run(argv) {
     return { usage, options: ['--profile <path|name>', '--connections <path>', '--map-connection <profile-name>=<local-name>'] }
   }
 
+  const setupCmd = command === 'setup' && positionals.length === 1
+  const skills = command === 'skills' && kind === 'install' && positionals.length === 3
   const discover = command === 'discover' && positionals.length === 1
   const describe = command === 'describe' && ['operation', 'service'].includes(kind) && positionals.length === 3
   const call = command === 'call' && positionals.length === 2
@@ -77,9 +82,11 @@ async function run(argv) {
   const plugin = command === 'plugin' && (kind === 'search'
     ? positionals.length <= 3
     : positionals.length === ({ list: 2, add: 3, update: 3, remove: 3 })[kind])
-  if ((!discover && !describe && !call && !snapshot && !account && !profileCmd && !catalog && !plugin) ||
+  if ((!setupCmd && !skills && !discover && !describe && !call && !snapshot && !account && !profileCmd && !catalog && !plugin) ||
       (values['credential-env'] !== undefined && !(catalog && kind === 'add')) ||
       (values.release !== undefined && !(plugin && kind === 'add')) ||
+      (values.replace !== undefined && !setupCmd && !skills) ||
+      ((setupCmd || skills) && (values.profile !== undefined || values.connections !== undefined || values['map-connection'])) ||
       ((catalog || plugin) && (values.connections !== undefined || values['map-connection'])) ||
       (profileCmd && (values.profile !== undefined || values.connections !== undefined || values['map-connection'])) ||
       ((values.input !== undefined || values['input-file'] !== undefined) && !call) ||
@@ -91,6 +98,14 @@ async function run(argv) {
     throw new AlloError('invalid_arguments', 'Invalid command or options', { usage })
   }
 
+  if (setupCmd) {
+    const { setup } = await import('./setup.js')
+    return setup({ replace: values.replace })
+  }
+  if (skills) {
+    const { installSkills } = await import('./skills.js')
+    return installSkills(name, { replace: values.replace })
+  }
   if (profileCmd) {
     return profileCommand(kind, name, source)
   }

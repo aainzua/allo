@@ -2,6 +2,14 @@
 
 Allo gives agents a single local command for working with systems such as Jira and ERP. A project chooses its capabilities in an `allo.json` **profile**. Plugins expose **operations** agents can call and **services** other plugins can reuse.
 
+## Set up with an agent
+
+Give your coding agent this prompt:
+
+> Set up Allo by following https://github.com/aainzua/allo/blob/main/AGENT_SETUP.md
+
+The agent installs the CLI and links the agent skills. If you can read `hmygroup/allo-plugins`, it also adds the HMY plugins and profiles. You type credentials in your own terminal. To do it by hand, follow the same file.
+
 ## From a request to a result
 
 An agent can discover what a project supports, inspect the input and result schemas for an operation, and call it with JSON. For a familiar operation, it can call it directly.
@@ -58,7 +66,7 @@ Local source edits take effect on the next invocation. Catalog updates follow th
 
 ## Run the starter
 
-Use Node.js 22.18 or newer and npm. From this repository, install dependencies with `npm ci` and run `node src/cli.js --help`. To make `allo` available on your PATH from a checkout, run `npm link`.
+Use Node.js 22.18 or newer and npm. From this repository, install dependencies with `npm ci` and run `node src/cli.js --help`. To make `allo` available on your PATH from a checkout, run `npm link`. Then run `allo setup`. It checks Node.js and PATH, links the `allo` agent skill into the skill directories of Claude Code, Codex, GitHub Copilot, Gemini/Antigravity, and `~/.agents/skills`, and lists what still needs attention under `next`. Existing entries with the same name are reported as conflicts. `allo setup --replace` backs them up under `~/.agents/skill-backups/` and links the checkout's version. A plugin repository can link its own skills with `allo skills install <path>/.agents/skills`.
 
 Start the fixture ERP in one terminal with `node examples/erp/fixture.mjs`. In another terminal, change to `examples/erp/starter` and try these commands.
 

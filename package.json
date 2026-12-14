@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "type": "module",
   "bin": { "allo": "./src/cli.js" },
-  "files": ["src", "examples/erp", "examples/jira/allo.example.json", "examples/catalog/catalog.json", "examples/catalog/jira-summary.ts", "GLOSSARY.md", "docs/adr"],
+  "files": ["src", ".agents/skills", "AGENT_SETUP.md", "examples/erp", "examples/jira/allo.example.json", "examples/catalog/catalog.json", "examples/catalog/jira-summary.ts", "GLOSSARY.md", "docs/adr"],
   "exports": { "types": "./src/plugin.d.ts", "default": "./src/plugin.js" },
   "engines": { "node": ">=22.18.0" },
   "scripts": { "test": "node --test" },
